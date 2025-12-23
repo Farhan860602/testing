@@ -1,0 +1,796 @@
+<!doctype html>
+<html lang="ms">
+ <head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Borang Inventori Peralatan ICT</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/_sdk/data_sdk.js"></script>
+  <style>
+        .fade-in { animation: fadeIn 0.3s ease-in; }
+        @keyframes fadeIn { from { opacity: 0; } to { opacity: 1; } }
+        .slide-in { animation: slideIn 0.3s ease-out; }
+        @keyframes slideIn { from { transform: translateX(-20px); opacity: 0; } to { transform: translateX(0); opacity: 1; } }
+    </style>
+  <style>@view-transition { navigation: auto; }</style>
+  <script src="/_sdk/element_sdk.js" type="text/javascript"></script>
+ </head>
+ <body class="bg-gradient-to-br from-blue-50 to-indigo-100 min-h-screen font-sans">
+  <div class="container mx-auto p-6 max-w-7xl"><!-- Header -->
+   <div class="bg-white rounded-lg shadow-lg p-6 mb-6">
+    <div class="flex justify-between items-center">
+     <div>
+      <h1 class="text-3xl font-bold text-gray-800">📋 Inventori Peralatan ICT</h1>
+      <p class="text-gray-600 mt-2">Sistem Pengurusan Peralatan ICT Pejabat</p>
+     </div>
+     <div class="flex gap-3"><button onclick="addNewStaff()" class="bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-lg font-medium transition-colors"> ➕ Tambah Pegawai </button> <button onclick="exportData('csv')" class="bg-green-600 hover:bg-green-700 text-white px-4 py-3 rounded-lg font-medium transition-colors"> 📊 CSV </button> <button onclick="exportData('json')" class="bg-purple-600 hover:bg-purple-700 text-white px-4 py-3 rounded-lg font-medium transition-colors"> 📄 JSON </button>
+     </div>
+    </div>
+   </div>
+   <div class="grid grid-cols-1 lg:grid-cols-3 gap-6"><!-- Senarai Pegawai (Kiri) -->
+    <div class="lg:col-span-1">
+     <div class="bg-white rounded-lg shadow-lg p-6">
+      <div class="flex justify-between items-center mb-4">
+       <h2 class="text-xl font-semibold text-gray-800">👥 Senarai Pegawai</h2><span id="staffCount" class="bg-blue-100 text-blue-800 px-3 py-1 rounded-full text-sm font-medium">0</span>
+      </div><!-- Carian dan Penapis -->
+      <div class="mb-4 space-y-3"><input type="text" id="searchInput" placeholder="🔍 Cari nama, jawatan..." class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent" oninput="filterStaff()"> <select id="departmentFilter" onchange="filterStaff()" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"> <option value="">Semua Sektor</option> <option value="Tiada Sektor">Tiada Sektor</option> <option value="Sektor Perancangan">Sektor Perancangan</option> <option value="Sektor Pembelajaran">Sektor Pembelajaran</option> <option value="Sektor Pengurusan Sekolah">Sektor Pengurusan Sekolah</option> <option value="Sektor Pembangunan Murid">Sektor Pembangunan Murid</option> <option value="Sektor Psikologi Dan Kaunseling">Sektor Psikologi Dan Kaunseling</option> <option value="Sektor Pentaksiiran Dan Peperiksaan">Sektor Pentaksiiran Dan Peperiksaan</option> <option value="Sektor Pengurusan">Sektor Pengurusan</option> <option value="Pasukan Teknikal Ict Sekolah">Pasukan Teknikal Ict Sekolah</option> </select> <select id="conditionFilter" onchange="filterStaff()" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500"> <option value="">Semua Keadaan</option> <option value="Baik">Baik</option> <option value="Baik (catatan)">Baik (catatan)</option> <option value="Rosak">Rosak</option> </select>
+      </div>
+      <div id="staffList" class="space-y-2 max-h-96 overflow-y-auto"><!-- Staff list akan dipaparkan di sini -->
+      </div>
+     </div>
+    </div><!-- Borang Butiran (Kanan) -->
+    <div class="lg:col-span-2">
+     <div class="bg-white rounded-lg shadow-lg p-6">
+      <div id="formContainer">
+       <div class="text-center py-12 text-gray-500">
+        <div class="text-6xl mb-4">
+         📝
+        </div>
+        <h3 class="text-xl font-medium mb-2">Pilih Pegawai</h3>
+        <p>Klik pada nama pegawai di sebelah kiri untuk melihat butiran atau tambah pegawai baru</p>
+       </div>
+      </div>
+     </div>
+    </div>
+   </div>
+  </div>
+  <script>
+        // Data store untuk menyimpan semua rekod
+        let staffStore = [];
+        let currentStaffId = null;
+        let isDataSdkReady = false;
+
+        // Data handler untuk SDK
+        const dataHandler = {
+            onDataChanged(data) {
+                // Convert data from Canva Sheet format back to local format
+                staffStore = data.map(record => ({
+                    pegawai_id: record.pegawai_id,
+                    nama: record.nama,
+                    jawatan: record.jawatan,
+                    bahagian: record.bahagian,
+                    emel: record.emel,
+                    telefon: record.telefon,
+                    peralatan: record.peralatan_json ? JSON.parse(record.peralatan_json) : [],
+                    tarikh_dikemaskini: record.tarikh_dikemaskini
+                }));
+                updateStaffList();
+            }
+        };
+
+        // Initialize Data SDK
+        async function initializeDataSdk() {
+            if (window.dataSdk) {
+                try {
+                    const result = await window.dataSdk.init(dataHandler);
+                    if (result.isOk) {
+                        isDataSdkReady = true;
+                        console.log('Data SDK initialized successfully');
+                    } else {
+                        console.error('Failed to initialize Data SDK:', result.error);
+                        initializeSampleData(); // Fallback to sample data
+                    }
+                } catch (error) {
+                    console.error('Error initializing Data SDK:', error);
+                    initializeSampleData(); // Fallback to sample data
+                }
+            } else {
+                console.log('Data SDK not available, using sample data');
+                initializeSampleData(); // Fallback to sample data
+            }
+        }
+
+        // Sediakan contoh data untuk demo
+        function initializeSampleData() {
+            staffStore = [
+                {
+                    pegawai_id: "P001",
+                    nama: "Encik Ahmad Bin Ali",
+                    jawatan: "Pegawai Teknologi Maklumat",
+                    bahagian: "Pasukan Teknikal Ict Sekolah",
+                    emel: "ahmad.ali@ppdtemerloh.gov.my",
+                    telefon: "012-3456789",
+                    peralatan: [
+                        {
+                            id: "eq001",
+                            jenis: "Komputer Riba",
+                            jenama_model: "Dell Latitude 5420",
+                            no_siri: "DL5420-12345",
+                            tahun: 2022,
+                            keadaan: "Baik",
+                            lokasi: "Meja 3",
+                            catatan: "",
+                            gambar_ids: []
+                        }
+                    ],
+                    tarikh_dikemaskini: "2025-01-15"
+                },
+                {
+                    pegawai_id: "P002",
+                    nama: "Puan Siti Nurhaliza",
+                    jawatan: "Penolong Pegawai Tadbir",
+                    bahagian: "Sektor Pengurusan",
+                    emel: "siti.nurhaliza@ppdtemerloh.gov.my",
+                    telefon: "013-7654321",
+                    peralatan: [
+                        {
+                            id: "eq002",
+                            jenis: "Komputer Meja",
+                            jenama_model: "HP ProDesk 400",
+                            no_siri: "HP400-67890",
+                            tahun: 2021,
+                            keadaan: "Baik (catatan)",
+                            lokasi: "Meja 1",
+                            catatan: "Perlukan pembersihan kipas",
+                            gambar_ids: []
+                        }
+                    ],
+                    tarikh_dikemaskini: "2025-01-14"
+                }
+            ];
+            updateStaffList();
+        }
+
+        // Kemaskini senarai pegawai
+        function updateStaffList() {
+            const staffList = document.getElementById('staffList');
+            const staffCount = document.getElementById('staffCount');
+            
+            let filteredStaff = filterStaffData();
+            
+            staffCount.textContent = filteredStaff.length;
+            
+            if (filteredStaff.length === 0) {
+                staffList.innerHTML = '<div class="text-center py-8 text-gray-500">Tiada pegawai dijumpai</div>';
+                return;
+            }
+            
+            staffList.innerHTML = filteredStaff.map(staff => `
+                <div class="staff-item p-4 border border-gray-200 rounded-lg cursor-pointer hover:bg-blue-50 hover:border-blue-300 transition-all ${currentStaffId === staff.pegawai_id ? 'bg-blue-100 border-blue-400' : ''}"
+                     onclick="selectStaff('${staff.pegawai_id}')">
+                    <div class="font-medium text-gray-800">${staff.nama}</div>
+                    <div class="text-sm text-gray-600">${staff.jawatan}</div>
+                    <div class="text-xs text-gray-500 mt-1">
+                        📍 ${staff.bahagian} • 🔧 ${staff.peralatan.length} peralatan
+                    </div>
+                </div>
+            `).join('');
+        }
+
+        // Penapis data pegawai
+        function filterStaffData() {
+            const searchTerm = document.getElementById('searchInput').value.toLowerCase();
+            const departmentFilter = document.getElementById('departmentFilter').value;
+            const conditionFilter = document.getElementById('conditionFilter').value;
+            
+            return staffStore.filter(staff => {
+                const matchesSearch = staff.nama.toLowerCase().includes(searchTerm) || 
+                                    staff.jawatan.toLowerCase().includes(searchTerm) ||
+                                    staff.emel.toLowerCase().includes(searchTerm);
+                
+                const matchesDepartment = !departmentFilter || staff.bahagian === departmentFilter;
+                
+                const matchesCondition = !conditionFilter || 
+                                       staff.peralatan.some(eq => eq.keadaan === conditionFilter);
+                
+                return matchesSearch && matchesDepartment && matchesCondition;
+            });
+        }
+
+        // Fungsi penapis
+        function filterStaff() {
+            updateStaffList();
+        }
+
+        // Pilih pegawai
+        function selectStaff(staffId) {
+            currentStaffId = staffId;
+            const staff = staffStore.find(s => s.pegawai_id === staffId);
+            if (staff) {
+                showStaffForm(staff);
+                updateStaffList(); // Kemaskini untuk highlight
+            }
+        }
+
+        // Papar borang pegawai
+        function showStaffForm(staff = null) {
+            const isEdit = staff !== null;
+            const formData = staff || {
+                pegawai_id: generateId(),
+                nama: '',
+                jawatan: '',
+                bahagian: '',
+                emel: '',
+                telefon: '',
+                peralatan: [],
+                tarikh_dikemaskini: new Date().toISOString().split('T')[0]
+            };
+
+            document.getElementById('formContainer').innerHTML = `
+                <div class="fade-in">
+                    <div class="flex justify-between items-center mb-6">
+                        <h2 class="text-2xl font-semibold text-gray-800">
+                            ${isEdit ? '✏️ Kemaskini' : '➕ Tambah'} Pegawai
+                        </h2>
+                        ${isEdit ? `<button onclick="deleteStaff('${formData.pegawai_id}')" 
+                                           class="bg-red-600 hover:bg-red-700 text-white px-4 py-2 rounded-lg font-medium transition-colors">
+                                      🗑️ Padam
+                                   </button>` : ''}
+                    </div>
+
+                    <form id="staffForm" onsubmit="saveStaff(event)">
+                        <!-- Maklumat Pegawai -->
+                        <div class="bg-gray-50 rounded-lg p-6 mb-6">
+                            <h3 class="text-lg font-medium text-gray-800 mb-4">👤 Maklumat Pegawai</h3>
+                            <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-2">Nama Penuh *</label>
+                                    <input type="text" name="nama" value="${formData.nama}" required
+                                           class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-2">Jawatan</label>
+                                    <input type="text" name="jawatan" value="${formData.jawatan}"
+                                           class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-2">Sektor</label>
+                                    <select name="bahagian" class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500">
+                                        <option value="">Pilih Sektor</option>
+                                        <option value="Tiada Sektor" ${formData.bahagian === 'Tiada Sektor' ? 'selected' : ''}>Tiada Sektor</option>
+                                        <option value="Sektor Perancangan" ${formData.bahagian === 'Sektor Perancangan' ? 'selected' : ''}>Sektor Perancangan</option>
+                                        <option value="Sektor Pembelajaran" ${formData.bahagian === 'Sektor Pembelajaran' ? 'selected' : ''}>Sektor Pembelajaran</option>
+                                        <option value="Sektor Pengurusan Sekolah" ${formData.bahagian === 'Sektor Pengurusan Sekolah' ? 'selected' : ''}>Sektor Pengurusan Sekolah</option>
+                                        <option value="Sektor Pembangunan Murid" ${formData.bahagian === 'Sektor Pembangunan Murid' ? 'selected' : ''}>Sektor Pembangunan Murid</option>
+                                        <option value="Sektor Psikologi Dan Kaunseling" ${formData.bahagian === 'Sektor Psikologi Dan Kaunseling' ? 'selected' : ''}>Sektor Psikologi Dan Kaunseling</option>
+                                        <option value="Sektor Pentaksiiran Dan Peperiksaan" ${formData.bahagian === 'Sektor Pentaksiiran Dan Peperiksaan' ? 'selected' : ''}>Sektor Pentaksiiran Dan Peperiksaan</option>
+                                        <option value="Sektor Pengurusan" ${formData.bahagian === 'Sektor Pengurusan' ? 'selected' : ''}>Sektor Pengurusan</option>
+                                        <option value="Pasukan Teknikal Ict Sekolah" ${formData.bahagian === 'Pasukan Teknikal Ict Sekolah' ? 'selected' : ''}>Pasukan Teknikal Ict Sekolah</option>
+                                    </select>
+                                </div>
+                                <div>
+                                    <label class="block text-sm font-medium text-gray-700 mb-2">Emel Pejabat</label>
+                                    <input type="email" name="emel" value="${formData.emel}"
+                                           class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                                </div>
+                                <div class="md:col-span-2">
+                                    <label class="block text-sm font-medium text-gray-700 mb-2">No. Telefon</label>
+                                    <input type="tel" name="telefon" value="${formData.telefon}"
+                                           class="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-blue-500 focus:border-transparent">
+                                </div>
+                            </div>
+                        </div>
+
+                        <!-- Peralatan ICT -->
+                        <div class="bg-gray-50 rounded-lg p-6 mb-6">
+                            <div class="flex justify-between items-center mb-4">
+                                <h3 class="text-lg font-medium text-gray-800">🔧 Peralatan ICT</h3>
+                                <button type="button" onclick="addEquipment()" 
+                                        class="bg-green-600 hover:bg-green-700 text-white px-4 py-2 rounded-lg font-medium transition-colors">
+                                    ➕ Tambah Peralatan
+                                </button>
+                            </div>
+                            <div id="equipmentList">
+                                ${formData.peralatan.map((eq, index) => generateEquipmentForm(eq, index)).join('')}
+                            </div>
+                        </div>
+
+                        <!-- Butang Simpan -->
+                        <div class="flex justify-end gap-3">
+                            <button type="button" onclick="showWelcomeScreen()" 
+                                    class="bg-gray-500 hover:bg-gray-600 text-white px-6 py-3 rounded-lg font-medium transition-colors">
+                                Batal
+                            </button>
+                            <button type="submit" 
+                                    class="bg-blue-600 hover:bg-blue-700 text-white px-6 py-3 rounded-lg font-medium transition-colors">
+                                💾 Simpan
+                            </button>
+                        </div>
+                    </form>
+                </div>
+            `;
+        }
+
+        // Jana borang peralatan
+        function generateEquipmentForm(equipment = null, index = 0) {
+            const eq = equipment || {
+                id: generateId(),
+                jenis: '',
+                jenama_model: '',
+                no_siri: '',
+                tahun: new Date().getFullYear(),
+                keadaan: 'Baik',
+                lokasi: '',
+                catatan: '',
+                gambar_ids: []
+            };
+
+            return `
+                <div class="equipment-item border border-gray-300 rounded-lg p-4 mb-4 slide-in">
+                    <div class="flex justify-between items-center mb-4">
+                        <h4 class="font-medium text-gray-800">Peralatan ${index + 1}</h4>
+                        <button type="button" onclick="removeEquipment(this)" 
+                                class="bg-red-500 hover:bg-red-600 text-white px-3 py-1 rounded text-sm transition-colors">
+                            🗑️ Padam
+                        </button>
+                    </div>
+                    
+                    <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Jenis Peralatan *</label>
+                            <select name="equipment_jenis" required class="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500">
+                                <option value="">Pilih Jenis</option>
+                                <option value="Komputer Riba" ${eq.jenis === 'Komputer Riba' ? 'selected' : ''}>Komputer Riba</option>
+                                <option value="Komputer Meja" ${eq.jenis === 'Komputer Meja' ? 'selected' : ''}>Komputer Meja</option>
+                                <option value="Monitor" ${eq.jenis === 'Monitor' ? 'selected' : ''}>Monitor</option>
+                                <option value="Projektor" ${eq.jenis === 'Projektor' ? 'selected' : ''}>Projektor</option>
+                                <option value="Router" ${eq.jenis === 'Router' ? 'selected' : ''}>Router</option>
+                                <option value="Switch" ${eq.jenis === 'Switch' ? 'selected' : ''}>Switch</option>
+                                <option value="Printer" ${eq.jenis === 'Printer' ? 'selected' : ''}>Printer</option>
+                                <option value="Telefon IP" ${eq.jenis === 'Telefon IP' ? 'selected' : ''}>Telefon IP</option>
+                                <option value="Lain-lain" ${eq.jenis === 'Lain-lain' ? 'selected' : ''}>Lain-lain</option>
+                            </select>
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Jenama/Model</label>
+                            <input type="text" name="equipment_jenama_model" value="${eq.jenama_model}"
+                                   class="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Nombor Siri/Tag Aset *</label>
+                            <input type="text" name="equipment_no_siri" value="${eq.no_siri}" required
+                                   class="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Tahun Perolehan</label>
+                            <input type="number" name="equipment_tahun" value="${eq.tahun}" min="2000" max="2030"
+                                   class="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Keadaan</label>
+                            <select name="equipment_keadaan" class="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500">
+                                <option value="Baik" ${eq.keadaan === 'Baik' ? 'selected' : ''}>Baik</option>
+                                <option value="Baik (catatan)" ${eq.keadaan === 'Baik (catatan)' ? 'selected' : ''}>Baik (catatan)</option>
+                                <option value="Rosak" ${eq.keadaan === 'Rosak' ? 'selected' : ''}>Rosak</option>
+                            </select>
+                        </div>
+                        
+                        <div>
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Lokasi</label>
+                            <input type="text" name="equipment_lokasi" value="${eq.lokasi}" placeholder="cth: Meja 1, Stor ICT"
+                                   class="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500">
+                        </div>
+                        
+                        <div class="md:col-span-2 lg:col-span-3">
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Catatan</label>
+                            <textarea name="equipment_catatan" rows="2" placeholder="Catatan tambahan..."
+                                      class="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500">${eq.catatan}</textarea>
+                        </div>
+                        
+                        <div class="md:col-span-2 lg:col-span-3">
+                            <label class="block text-sm font-medium text-gray-700 mb-1">Gambar Peralatan (Demo - sehingga 3 gambar)</label>
+                            <input type="file" name="equipment_gambar" multiple accept="image/*" 
+                                   class="w-full px-3 py-2 border border-gray-300 rounded focus:ring-2 focus:ring-blue-500"
+                                   onchange="handleImageUpload(this)">
+                            <div class="text-xs text-gray-500 mt-1">Format: JPG, PNG, GIF (maksimum 3 gambar)</div>
+                        </div>
+                    </div>
+                </div>
+            `;
+        }
+
+        // Tambah peralatan baru
+        function addEquipment() {
+            const equipmentList = document.getElementById('equipmentList');
+            const currentCount = equipmentList.children.length;
+            equipmentList.insertAdjacentHTML('beforeend', generateEquipmentForm(null, currentCount));
+        }
+
+        // Padam peralatan
+        function removeEquipment(button) {
+            if (confirm('Adakah anda pasti untuk memadam peralatan ini?')) {
+                button.closest('.equipment-item').remove();
+            }
+        }
+
+        // Handle upload gambar (demo sahaja)
+        function handleImageUpload(input) {
+            const files = input.files;
+            if (files.length > 3) {
+                alert('Maksimum 3 gambar sahaja dibenarkan');
+                input.value = '';
+                return;
+            }
+            
+            // Demo: Papar nama fail yang dipilih
+            const fileNames = Array.from(files).map(f => f.name).join(', ');
+            if (fileNames) {
+                const feedback = document.createElement('div');
+                feedback.className = 'text-xs text-green-600 mt-1';
+                feedback.textContent = `Dipilih: ${fileNames}`;
+                
+                // Padam feedback lama jika ada
+                const existingFeedback = input.parentNode.querySelector('.text-green-600');
+                if (existingFeedback) existingFeedback.remove();
+                
+                input.parentNode.appendChild(feedback);
+            }
+        }
+
+        // Simpan data pegawai
+        function saveStaff(event) {
+            event.preventDefault();
+            
+            const formData = new FormData(event.target);
+            const staffData = {
+                pegawai_id: currentStaffId || generateId(),
+                nama: formData.get('nama'),
+                jawatan: formData.get('jawatan'),
+                bahagian: formData.get('bahagian'),
+                emel: formData.get('emel'),
+                telefon: formData.get('telefon'),
+                peralatan: [],
+                tarikh_dikemaskini: new Date().toISOString().split('T')[0]
+            };
+
+            // Validasi asas
+            if (!staffData.nama.trim()) {
+                alert('Nama pegawai adalah wajib');
+                return;
+            }
+
+            if (staffData.emel && !isValidEmail(staffData.emel)) {
+                alert('Format emel tidak sah');
+                return;
+            }
+
+            // Kumpul data peralatan
+            const equipmentItems = document.querySelectorAll('.equipment-item');
+            const usedSerialNumbers = [];
+            
+            for (let item of equipmentItems) {
+                const jenis = item.querySelector('[name="equipment_jenis"]').value;
+                const no_siri = item.querySelector('[name="equipment_no_siri"]').value;
+                
+                if (!jenis) {
+                    alert('Jenis peralatan adalah wajib');
+                    return;
+                }
+                
+                if (!no_siri.trim()) {
+                    alert('Nombor siri adalah wajib');
+                    return;
+                }
+
+                // Semak nombor siri unik
+                if (usedSerialNumbers.includes(no_siri)) {
+                    alert(`Nombor siri "${no_siri}" telah digunakan dalam borang ini`);
+                    return;
+                }
+
+                // Semak nombor siri dalam database (kecuali rekod semasa)
+                const existingStaff = staffStore.find(s => 
+                    s.pegawai_id !== staffData.pegawai_id && 
+                    s.peralatan.some(eq => eq.no_siri === no_siri)
+                );
+                
+                if (existingStaff) {
+                    alert(`Nombor siri "${no_siri}" telah digunakan oleh ${existingStaff.nama}`);
+                    return;
+                }
+
+                usedSerialNumbers.push(no_siri);
+
+                staffData.peralatan.push({
+                    id: generateId(),
+                    jenis: jenis,
+                    jenama_model: item.querySelector('[name="equipment_jenama_model"]').value,
+                    no_siri: no_siri,
+                    tahun: parseInt(item.querySelector('[name="equipment_tahun"]').value) || new Date().getFullYear(),
+                    keadaan: item.querySelector('[name="equipment_keadaan"]').value,
+                    lokasi: item.querySelector('[name="equipment_lokasi"]').value,
+                    catatan: item.querySelector('[name="equipment_catatan"]').value,
+                    gambar_ids: [] // Demo: gambar tidak disimpan sebenar
+                });
+            }
+
+            // Simpan atau kemaskini rekod
+            await saveStaffToCanvaSheet(staffData);
+            
+            alert('Data berjaya disimpan!');
+        }
+
+        // Save staff data to Canva Sheet
+        async function saveStaffToCanvaSheet(staffData) {
+            if (!isDataSdkReady) {
+                // Fallback to local storage if SDK not ready
+                const existingIndex = staffStore.findIndex(s => s.pegawai_id === staffData.pegawai_id);
+                if (existingIndex >= 0) {
+                    staffStore[existingIndex] = staffData;
+                } else {
+                    staffStore.push(staffData);
+                }
+                updateStaffList();
+                selectStaff(staffData.pegawai_id);
+                return;
+            }
+
+            try {
+                // Check if we're at the 999 record limit
+                if (staffStore.length >= 999 && !staffStore.find(s => s.pegawai_id === staffData.pegawai_id)) {
+                    alert('Had maksimum 999 rekod telah dicapai. Sila padam beberapa rekod terlebih dahulu.');
+                    return;
+                }
+
+                // Convert to Canva Sheet format
+                const sheetRecord = {
+                    pegawai_id: staffData.pegawai_id,
+                    nama: staffData.nama,
+                    jawatan: staffData.jawatan,
+                    bahagian: staffData.bahagian,
+                    emel: staffData.emel,
+                    telefon: staffData.telefon,
+                    peralatan_json: JSON.stringify(staffData.peralatan),
+                    tarikh_dikemaskini: staffData.tarikh_dikemaskini
+                };
+
+                // Check if updating existing record
+                const existingRecord = staffStore.find(s => s.pegawai_id === staffData.pegawai_id);
+                
+                if (existingRecord) {
+                    // Find the record with __backendId for updating
+                    const dataRecords = await getCurrentDataRecords();
+                    const recordToUpdate = dataRecords.find(r => r.pegawai_id === staffData.pegawai_id);
+                    
+                    if (recordToUpdate) {
+                        const updateRecord = { ...sheetRecord, __backendId: recordToUpdate.__backendId };
+                        const result = await window.dataSdk.update(updateRecord);
+                        
+                        if (!result.isOk) {
+                            alert('Ralat semasa mengemaskini data: ' + result.error.message);
+                            return;
+                        }
+                    }
+                } else {
+                    // Create new record
+                    const result = await window.dataSdk.create(sheetRecord);
+                    
+                    if (!result.isOk) {
+                        alert('Ralat semasa menyimpan data: ' + result.error.message);
+                        return;
+                    }
+                }
+
+                // UI will be updated automatically via onDataChanged
+                selectStaff(staffData.pegawai_id);
+                
+            } catch (error) {
+                console.error('Error saving to Canva Sheet:', error);
+                alert('Ralat semasa menyimpan data. Sila cuba lagi.');
+            }
+        }
+
+        // Get current data records with __backendId
+        async function getCurrentDataRecords() {
+            return new Promise((resolve) => {
+                // The onDataChanged handler will have the latest data with __backendId
+                // We'll use a temporary variable to capture this
+                let capturedData = [];
+                const originalHandler = dataHandler.onDataChanged;
+                
+                dataHandler.onDataChanged = (data) => {
+                    capturedData = data;
+                    originalHandler(data);
+                };
+                
+                // Return the captured data
+                setTimeout(() => {
+                    dataHandler.onDataChanged = originalHandler;
+                    resolve(capturedData);
+                }, 100);
+            });
+        }
+
+        // Padam pegawai
+        async function deleteStaff(staffId) {
+            if (!confirm('Adakah anda pasti untuk memadam pegawai ini? Tindakan ini tidak boleh dibatalkan.')) {
+                return;
+            }
+
+            if (!isDataSdkReady) {
+                // Fallback to local storage
+                staffStore = staffStore.filter(s => s.pegawai_id !== staffId);
+                updateStaffList();
+                showWelcomeScreen();
+                alert('Pegawai berjaya dipadam');
+                return;
+            }
+
+            try {
+                // Find the record with __backendId for deletion
+                const dataRecords = await getCurrentDataRecords();
+                const recordToDelete = dataRecords.find(r => r.pegawai_id === staffId);
+                
+                if (recordToDelete) {
+                    const result = await window.dataSdk.delete(recordToDelete);
+                    
+                    if (result.isOk) {
+                        showWelcomeScreen();
+                        alert('Pegawai berjaya dipadam');
+                    } else {
+                        alert('Ralat semasa memadam data: ' + result.error.message);
+                    }
+                } else {
+                    alert('Rekod tidak dijumpai untuk dipadam');
+                }
+                
+            } catch (error) {
+                console.error('Error deleting from Canva Sheet:', error);
+                alert('Ralat semasa memadam data. Sila cuba lagi.');
+            }
+        }
+
+        // Tambah pegawai baru
+        function addNewStaff() {
+            currentStaffId = null;
+            showStaffForm();
+        }
+
+        // Papar skrin utama
+        function showWelcomeScreen() {
+            currentStaffId = null;
+            document.getElementById('formContainer').innerHTML = `
+                <div class="text-center py-12 text-gray-500">
+                    <div class="text-6xl mb-4">📝</div>
+                    <h3 class="text-xl font-medium mb-2">Pilih Pegawai</h3>
+                    <p>Klik pada nama pegawai di sebelah kiri untuk melihat butiran atau tambah pegawai baru</p>
+                </div>
+            `;
+            updateStaffList();
+        }
+
+        // Eksport data
+        function exportData(format) {
+            if (staffStore.length === 0) {
+                alert('Tiada data untuk dieksport');
+                return;
+            }
+
+            if (format === 'csv') {
+                exportToCSV();
+            } else if (format === 'json') {
+                exportToJSON();
+            }
+        }
+
+        // Eksport ke CSV
+        function exportToCSV() {
+            const headers = [
+                'ID Pegawai', 'Nama', 'Jawatan', 'Sektor', 'Emel', 'Telefon',
+                'Jenis Peralatan', 'Jenama/Model', 'Nombor Siri', 'Tahun', 'Keadaan', 'Lokasi', 'Catatan'
+            ];
+            
+            let csvContent = headers.join(',') + '\n';
+            
+            staffStore.forEach(staff => {
+                if (staff.peralatan.length === 0) {
+                    // Pegawai tanpa peralatan
+                    csvContent += [
+                        staff.pegawai_id || '', 
+                        staff.nama || '', 
+                        staff.jawatan || '', 
+                        staff.bahagian || '', 
+                        staff.emel || '', 
+                        staff.telefon || '', 
+                        '', '', '', '', '', '', ''
+                    ].map(field => `"${String(field).replace(/"/g, '""')}"`).join(',') + '\n';
+                } else {
+                    // Pegawai dengan peralatan
+                    staff.peralatan.forEach(eq => {
+                        csvContent += [
+                            staff.pegawai_id || '',
+                            staff.nama || '',
+                            staff.jawatan || '',
+                            staff.bahagian || '',
+                            staff.emel || '',
+                            staff.telefon || '',
+                            eq.jenis || '',
+                            eq.jenama_model || '',
+                            eq.no_siri || '',
+                            eq.tahun || '',
+                            eq.keadaan || '',
+                            eq.lokasi || '',
+                            eq.catatan || ''
+                        ].map(field => `"${String(field).replace(/"/g, '""')}"`).join(',') + '\n';
+                    });
+                }
+            });
+            
+            downloadFile(csvContent, 'inventori-ict.csv', 'text/csv;charset=utf-8;');
+        }
+
+        // Eksport ke JSON
+        function exportToJSON() {
+            const jsonContent = JSON.stringify(staffStore, null, 2);
+            downloadFile(jsonContent, 'inventori-ict.json', 'application/json');
+        }
+
+        // Muat turun fail
+        function downloadFile(content, filename, contentType) {
+            try {
+                // Add BOM for UTF-8 encoding to ensure proper display of Malay characters
+                const BOM = '\uFEFF';
+                const blob = new Blob([BOM + content], { type: contentType });
+                const url = URL.createObjectURL(blob);
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = filename;
+                link.style.display = 'none';
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                URL.revokeObjectURL(url);
+                
+                // Show success message
+                alert(`Fail ${filename} berjaya dimuat turun!`);
+            } catch (error) {
+                console.error('Error downloading file:', error);
+                alert('Ralat semasa memuat turun fail. Sila cuba lagi.');
+            }
+        }
+
+        // Fungsi utiliti
+        function generateId() {
+            return 'P' + Date.now().toString().slice(-6);
+        }
+
+        function isValidEmail(email) {
+            const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+            return emailRegex.test(email);
+        }
+
+        // Fungsi untuk mendapatkan semua rekod (API)
+        function getAllRecords() {
+            return staffStore;
+        }
+
+        // Fungsi eksport untuk API
+        function exportCSV() {
+            exportData('csv');
+        }
+
+        function exportJSON() {
+            exportData('json');
+        }
+
+        // Inisialisasi aplikasi
+        document.addEventListener('DOMContentLoaded', function() {
+            initializeDataSdk();
+        });
+    </script>
+ <script>(function(){function c(){var b=a.contentDocument||a.contentWindow.document;if(b){var d=b.createElement('script');d.innerHTML="window.__CF$cv$params={r:'9b26b860c3bc4a9b',t:'MTc2NjQ4MDk2OC4wMDAwMDA='};var a=document.createElement('script');a.nonce='';a.src='/cdn-cgi/challenge-platform/scripts/jsd/main.js';document.getElementsByTagName('head')[0].appendChild(a);";b.getElementsByTagName('head')[0].appendChild(d)}}if(document.body){var a=document.createElement('iframe');a.height=1;a.width=1;a.style.position='absolute';a.style.top=0;a.style.left=0;a.style.border='none';a.style.visibility='hidden';document.body.appendChild(a);if('loading'!==document.readyState)c();else if(window.addEventListener)document.addEventListener('DOMContentLoaded',c);else{var e=document.onreadystatechange||function(){};document.onreadystatechange=function(b){e(b);'loading'!==document.readyState&&(document.onreadystatechange=e,c())}}}})();</script></body>
+</html>
